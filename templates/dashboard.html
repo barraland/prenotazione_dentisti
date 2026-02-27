@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}Agenda{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card text-bg-primary mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-0">Oggi</h6>
+                        <h2 class="mb-0">{{ n_oggi }}</h2>
+                    </div>
+                    <i class="bi bi-calendar-day fs-1 opacity-50"></i>
+                </div>
+                <small>appuntamenti</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-bg-success mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-0">Questa settimana</h6>
+                        <h2 class="mb-0">{{ n_settimana }}</h2>
+                    </div>
+                    <i class="bi bi-calendar-week fs-1 opacity-50"></i>
+                </div>
+                <small>appuntamenti totali</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-bg-warning mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title mb-0">Richiami</h6>
+                        <h2 class="mb-0">{{ n_richiami }}</h2>
+                    </div>
+                    <i class="bi bi-bell fs-1 opacity-50"></i>
+                </div>
+                <small>da inviare</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Appuntamenti di oggi -->
+<div class="card mb-4">
+    <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-calendar-day"></i> Appuntamenti di oggi - {{ oggi.strftime('%d/%m/%Y') }}</h5>
+    </div>
+    <div class="card-body p-0">
+        {% if app_oggi %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Ora</th>
+                        <th>Paziente</th>
+                        <th>Servizio</th>
+                        <th>Durata</th>
+                        <th>Stato</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for app in app_oggi %}
+                    <tr>
+                        <td><strong>{{ app.data_ora.strftime('%H:%M') }}</strong></td>
+                        <td>
+                            <a href="/pazienti/{{ app.paziente.id }}">
+                                {{ app.paziente.nome }} {{ app.paziente.cognome }}
+                            </a>
+                        </td>
+                        <td>{{ app.servizio.nome }}</td>
+                        <td>{{ app.durata_minuti }} min</td>
+                        <td>
+                            <span class="badge
+                                {% if app.stato.value == 'PRENOTATO' %}bg-info
+                                {% elif app.stato.value == 'CONFERMATO' %}bg-primary
+                                {% elif app.stato.value == 'COMPLETATO' %}bg-success
+                                {% elif app.stato.value == 'CANCELLATO' %}bg-danger
+                                {% elif app.stato.value == 'NO_SHOW' %}bg-dark
+                                {% endif %}">
+                                {{ app.stato.value }}
+                            </span>
+                        </td>
+                        <td>
+                            <form method="post" action="/appuntamenti/{{ app.id }}/stato" class="d-inline">
+                                <select name="stato" class="form-select form-select-sm d-inline-block w-auto"
+                                        onchange="this.form.submit()">
+                                    {% for s in stati %}
+                                    <option value="{{ s }}" {% if s == app.stato.value %}selected{% endif %}>{{ s }}</option>
+                                    {% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">
+            <i class="bi bi-calendar-x fs-1"></i>
+            <p class="mt-2">Nessun appuntamento per oggi</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Appuntamenti prossimi 7 giorni -->
+<div class="card">
+    <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-calendar-week"></i> Prossimi 7 giorni</h5>
+    </div>
+    <div class="card-body p-0">
+        {% if app_settimana %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Data</th>
+                        <th>Ora</th>
+                        <th>Paziente</th>
+                        <th>Servizio</th>
+                        <th>Stato</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for app in app_settimana %}
+                    <tr>
+                        <td>{{ app.data_ora.strftime('%d/%m') }}</td>
+                        <td><strong>{{ app.data_ora.strftime('%H:%M') }}</strong></td>
+                        <td>
+                            <a href="/pazienti/{{ app.paziente.id }}">
+                                {{ app.paziente.nome }} {{ app.paziente.cognome }}
+                            </a>
+                        </td>
+                        <td>{{ app.servizio.nome }}</td>
+                        <td>
+                            <span class="badge
+                                {% if app.stato.value == 'PRENOTATO' %}bg-info
+                                {% elif app.stato.value == 'CONFERMATO' %}bg-primary
+                                {% elif app.stato.value == 'COMPLETATO' %}bg-success
+                                {% elif app.stato.value == 'CANCELLATO' %}bg-danger
+                                {% elif app.stato.value == 'NO_SHOW' %}bg-dark
+                                {% endif %}">
+                                {{ app.stato.value }}
+                            </span>
+                        </td>
+                        <td>
+                            <form method="post" action="/appuntamenti/{{ app.id }}/stato" class="d-inline">
+                                <select name="stato" class="form-select form-select-sm d-inline-block w-auto"
+                                        onchange="this.form.submit()">
+                                    {% for s in stati %}
+                                    <option value="{{ s }}" {% if s == app.stato.value %}selected{% endif %}>{{ s }}</option>
+                                    {% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">
+            <i class="bi bi-calendar-check fs-1"></i>
+            <p class="mt-2">Nessun appuntamento nei prossimi 7 giorni</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

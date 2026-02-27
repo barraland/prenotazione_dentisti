@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Impostazioni{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Configurazione Studio -->
+    <div class="col-lg-6 mb-4">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-gear"></i> Configurazione Studio</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" action="/impostazioni">
+                    <div class="mb-3">
+                        <label class="form-label">Nome Studio</label>
+                        <input type="text" name="nome" class="form-control"
+                               value="{{ studio.nome if studio else '' }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Telefono</label>
+                        <input type="text" name="telefono" class="form-control"
+                               value="{{ studio.telefono if studio else '' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Indirizzo</label>
+                        <input type="text" name="indirizzo" class="form-control"
+                               value="{{ studio.indirizzo if studio else '' }}">
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Orario Apertura</label>
+                            <input type="time" name="orario_apertura" class="form-control"
+                                   value="{{ studio.orario_apertura if studio else '09:00' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Orario Chiusura</label>
+                            <input type="time" name="orario_chiusura" class="form-control"
+                                   value="{{ studio.orario_chiusura if studio else '18:00' }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Giorni Lavorativi</label>
+                        <input type="text" name="giorni_lavorativi" class="form-control"
+                               value="{{ studio.giorni_lavorativi if studio else 'lun,mar,mer,gio,ven' }}"
+                               placeholder="lun,mar,mer,gio,ven">
+                        <small class="text-muted">Separati da virgola: lun,mar,mer,gio,ven</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Durata Slot Default (minuti)</label>
+                        <input type="number" name="durata_slot_default" class="form-control"
+                               value="{{ studio.durata_slot_default if studio else 30 }}" min="10" max="120">
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i> Salva Impostazioni
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gestione Servizi -->
+    <div class="col-lg-6 mb-4">
+        <div class="card mb-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-list-check"></i> Servizi</h5>
+            </div>
+            <div class="card-body p-0">
+                {% if servizi %}
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Nome</th>
+                                <th>Durata</th>
+                                <th>Prezzo</th>
+                                <th>Richiamo</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in servizi %}
+                            <tr>
+                                <td>{{ s.nome }}</td>
+                                <td>{{ s.durata_minuti }} min</td>
+                                <td>&euro;{{ "%.2f"|format(s.prezzo) }}</td>
+                                <td>
+                                    {% if s.intervallo_richiamo_giorni %}
+                                    {{ s.intervallo_richiamo_giorni }} gg
+                                    {% else %}
+                                    <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary me-1"
+                                            onclick="editServizio({{ s.id }}, '{{ s.nome }}', {{ s.durata_minuti }}, {{ s.prezzo }}, {{ s.intervallo_richiamo_giorni or 'null' }})">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form method="post" action="/servizi/{{ s.id }}/elimina" class="d-inline"
+                                          onsubmit="return confirm('Eliminare il servizio {{ s.nome }}?')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-3 text-muted">Nessun servizio configurato</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Form nuovo servizio -->
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0" id="form-servizio-title">
+                    <i class="bi bi-plus-circle"></i> Nuovo Servizio
+                </h5>
+            </div>
+            <div class="card-body">
+                <form method="post" action="/servizi" id="form-servizio">
+                    <input type="hidden" name="servizio_id" id="servizio_id" value="">
+                    <div class="mb-3">
+                        <label class="form-label">Nome</label>
+                        <input type="text" name="nome" id="servizio_nome" class="form-control" required>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Durata (minuti)</label>
+                            <input type="number" name="durata_minuti" id="servizio_durata" class="form-control"
+                                   value="30" min="10" max="180">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Prezzo (&euro;)</label>
+                            <input type="number" name="prezzo" id="servizio_prezzo" class="form-control"
+                                   value="0" min="0" step="0.01">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Intervallo Richiamo (giorni)</label>
+                        <input type="number" name="intervallo_richiamo_giorni" id="servizio_richiamo"
+                               class="form-control" min="0" placeholder="Lascia vuoto se non previsto">
+                        <small class="text-muted">Es: 180 per 6 mesi, 365 per 1 anno</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg"></i> <span id="btn-servizio-text">Aggiungi</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary d-none" id="btn-annulla"
+                                onclick="resetFormServizio()">
+                            Annulla
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function editServizio(id, nome, durata, prezzo, richiamo) {
+    document.getElementById('servizio_id').value = id;
+    document.getElementById('servizio_nome').value = nome;
+    document.getElementById('servizio_durata').value = durata;
+    document.getElementById('servizio_prezzo').value = prezzo;
+    document.getElementById('servizio_richiamo').value = richiamo || '';
+    document.getElementById('form-servizio-title').innerHTML = '<i class="bi bi-pencil"></i> Modifica Servizio';
+    document.getElementById('btn-servizio-text').textContent = 'Aggiorna';
+    document.getElementById('btn-annulla').classList.remove('d-none');
+    document.getElementById('form-servizio').scrollIntoView({behavior: 'smooth'});
+}
+
+function resetFormServizio() {
+    document.getElementById('servizio_id').value = '';
+    document.getElementById('servizio_nome').value = '';
+    document.getElementById('servizio_durata').value = 30;
+    document.getElementById('servizio_prezzo').value = 0;
+    document.getElementById('servizio_richiamo').value = '';
+    document.getElementById('form-servizio-title').innerHTML = '<i class="bi bi-plus-circle"></i> Nuovo Servizio';
+    document.getElementById('btn-servizio-text').textContent = 'Aggiungi';
+    document.getElementById('btn-annulla').classList.add('d-none');
+}
+</script>
+{% endblock %}
