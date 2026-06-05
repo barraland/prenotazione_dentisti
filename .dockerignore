@@ -1,0 +1,29 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+
+# Segreti e dati locali (passati a runtime via env_file / volumi, non nell'immagine)
+.env
+*.db
+
+# Strumenti / IDE
+.claude/
+.vscode/
+.idea/
+launch_ngrok_proxy.sh
+
+# Docs di progetto non necessari in immagine
+MARKET_RESEARCH.md
+SPEC_SALES_CRM.md
+
+# OS
+.DS_Store
+Thumbs.db

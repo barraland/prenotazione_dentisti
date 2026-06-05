@@ -5,7 +5,7 @@ Flusso:
 2. Costruisce system prompt con info studio + stato paziente
 3. Chiama GPT con tools (tool_choice=required) → GPT ritorna N tool_calls
 4. Se rispondi_paziente → messaggio diretto, skip step 5
-5. Altrimenti esegue tool_calls → chiama GPT per risposta finale
+5. Altrimenti esegue tool_calls → formatta risposta DETERMINISTICA (no seconda chiamata GPT)
 6. Logga risposta, ritorna
 """
 
@@ -39,16 +39,16 @@ TOOLS_SCHEMA = [
         "function": {
             "name": "rispondi_paziente",
             "description": (
-                "Invia un messaggio diretto al paziente. "
+                "Invia un messaggio diretto al cliente. "
                 "Usa per saluti, risposte generiche, domande di chiarimento, "
-                "info urgenze, o qualsiasi risposta che non richiede operazioni."
+                "o qualsiasi risposta che non richiede operazioni."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "messaggio": {
                         "type": "string",
-                        "description": "Il testo del messaggio da inviare al paziente",
+                        "description": "Il testo del messaggio da inviare al cliente",
                     },
                 },
                 "required": ["messaggio"],
@@ -59,7 +59,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "registra_paziente",
-            "description": "Registra o aggiorna nome e cognome del paziente nel sistema.",
+            "description": "Registra o aggiorna nome e cognome del cliente nel sistema.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -74,7 +74,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "lista_servizi",
-            "description": "Restituisce tutti i servizi offerti dallo studio con prezzi e durate.",
+            "description": "Restituisce tutti i servizi offerti dal salone con prezzi e durate.",
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
@@ -89,7 +89,7 @@ TOOLS_SCHEMA = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "servizio": {"type": "string", "description": "Nome del servizio (es. Pulizia dentale)"},
+                    "servizio": {"type": "string", "description": "Nome del servizio (es. Taglio uomo)"},
                     "data": {"type": "string", "description": "Data YYYY-MM-DD, opzionale"},
                 },
                 "required": ["servizio"],
@@ -101,9 +101,9 @@ TOOLS_SCHEMA = [
         "function": {
             "name": "prenota_appuntamento",
             "description": (
-                "Prenota un appuntamento per il paziente. "
-                "Richiede che il paziente sia registrato con nome e cognome. "
-                "Se il paziente non e' registrato, chiama prima registra_paziente."
+                "Prenota un appuntamento per il cliente. "
+                "Richiede che il cliente sia registrato con nome e cognome. "
+                "Se il cliente non e' registrato, chiama prima registra_paziente."
             ),
             "parameters": {
                 "type": "object",
@@ -120,18 +120,45 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "cancella_appuntamento",
-            "description": "Cancella il prossimo appuntamento attivo del paziente.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
+            "description": (
+                "Cancella un appuntamento attivo del cliente. "
+                "Se il cliente ha piu' appuntamenti, specifica servizio e/o data per disambiguare."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "servizio": {
+                        "type": "string",
+                        "description": "Nome del servizio dell'appuntamento da cancellare (opzionale)",
+                    },
+                    "data": {
+                        "type": "string",
+                        "description": "Data dell'appuntamento da cancellare YYYY-MM-DD (opzionale)",
+                    },
+                },
+                "required": [],
+            },
         },
     },
     {
         "type": "function",
         "function": {
             "name": "sposta_appuntamento",
-            "description": "Sposta il prossimo appuntamento attivo del paziente a una nuova data e ora.",
+            "description": (
+                "Sposta un appuntamento attivo del cliente a una nuova data e ora. "
+                "Se il cliente ha piu' appuntamenti, specifica servizio e/o data_attuale per disambiguare."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
+                    "servizio": {
+                        "type": "string",
+                        "description": "Nome del servizio dell'appuntamento da spostare (opzionale)",
+                    },
+                    "data_attuale": {
+                        "type": "string",
+                        "description": "Data attuale dell'appuntamento da spostare YYYY-MM-DD (opzionale)",
+                    },
                     "nuova_data": {"type": "string", "description": "Nuova data YYYY-MM-DD"},
                     "nuova_ora": {"type": "string", "description": "Nuovo orario HH:MM"},
                 },
@@ -143,7 +170,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "cerca_appuntamenti",
-            "description": "Mostra gli appuntamenti futuri del paziente.",
+            "description": "Mostra gli appuntamenti futuri del cliente.",
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
@@ -166,16 +193,16 @@ TOOL_DISPATCH = {
 def _build_system_prompt(db: Session, paziente: Paziente) -> str:
     """Costruisce il system prompt con info studio e stato paziente."""
     studio = db.query(Studio).first()
-    nome_studio = studio.nome if studio else "Studio Dentistico"
+    nome_studio = studio.nome if studio else "Salone"
     telefono = studio.telefono if studio else ""
     orari = f"{studio.orario_apertura}-{studio.orario_chiusura}" if studio else "09:00-18:00"
     giorni = studio.giorni_lavorativi if studio else "lun-ven"
 
-    # Stato paziente
+    # Stato cliente
     if paziente.nome == "Nuovo" and paziente.cognome == "Paziente":
-        stato_paz = "PAZIENTE NON REGISTRATO (nome sconosciuto). Chiedi il nome SOLO al momento di confermare una prenotazione."
+        stato_paz = "CLIENTE NON REGISTRATO (nome sconosciuto). Chiedi il nome SOLO al momento di confermare una prenotazione."
     else:
-        stato_paz = f"Paziente: {paziente.nome} {paziente.cognome} (tel: {paziente.telefono})"
+        stato_paz = f"Cliente: {paziente.nome} {paziente.cognome} (tel: {paziente.telefono})"
 
     # Appuntamenti attivi
     appuntamenti = (
@@ -186,7 +213,7 @@ def _build_system_prompt(db: Session, paziente: Paziente) -> str:
             Appuntamento.data_ora > datetime.now(),
         )
         .order_by(Appuntamento.data_ora)
-        .limit(3)
+        .limit(10)
         .all()
     )
     if appuntamenti:
@@ -199,88 +226,132 @@ def _build_system_prompt(db: Session, paziente: Paziente) -> str:
     else:
         app_str = "Nessun appuntamento futuro."
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    # Servizi disponibili (con descrizione triage se presente)
+    servizi = db.query(Servizio).all()
+    if servizi:
+        srv_info = []
+        for s in servizi:
+            line = f"  - {s.nome} ({s.durata_minuti} min, €{s.prezzo})"
+            if s.descrizione_triage:
+                line += f"\n    -> Quando proporlo: {s.descrizione_triage}"
+            srv_info.append(line)
+        srv_str = "Servizi disponibili:\n" + "\n".join(srv_info)
+    else:
+        srv_str = "Nessun servizio configurato."
+
+    now_dt = datetime.now()
+    now = now_dt.strftime("%Y-%m-%d %H:%M")
+    oggi_giorno = _GIORNI_IT[now_dt.weekday()]
 
     return (
-        f'Sei l\'assistente dello studio dentistico "{nome_studio}".\n'
-        f"Telefono studio: {telefono}\n"
+        f'Sei l\'assistente del salone "{nome_studio}".\n'
+        f"Telefono: {telefono}\n"
         f"Orari: {orari}, giorni: {giorni}\n"
-        f"Data e ora attuali: {now}\n\n"
+        f"Oggi: {oggi_giorno} {now}\n\n"
         f"{stato_paz}\n"
         f"{app_str}\n\n"
+        f"{srv_str}\n\n"
         "REGOLE GENERALI:\n"
-        "- Rispondi SEMPRE in italiano, in modo cordiale e professionale.\n"
+        "- Rispondi SEMPRE in italiano, in modo cordiale e informale (dai del tu).\n"
         "- Risposte brevi e chiare.\n"
-        "- Puoi chiamare PIU' FUNZIONI contemporaneamente nello stesso turno.\n"
-        "- NON dare consigli medici. Per urgenze, dai il numero dello studio.\n\n"
+        "- Puoi chiamare PIU' FUNZIONI contemporaneamente nello stesso turno.\n\n"
 
         "QUANDO CHIAMARE OGNI FUNZIONE:\n\n"
 
         "rispondi_paziente(messaggio):\n"
-        "  Usa per: saluti, domande generiche, chiedere chiarimenti, rispondere a urgenze.\n"
+        "  Usa per: saluti, domande generiche, chiedere chiarimenti.\n"
         "  Usa ANCHE quando ti manca un'informazione per procedere.\n"
         "  Il tuo messaggio finira' nella cronologia: al turno successivo vedrai la risposta\n"
-        "  del paziente e potrai chiamare le funzioni operative.\n\n"
+        "  del cliente e potrai chiamare le funzioni operative.\n\n"
 
         "registra_paziente(nome, cognome):\n"
-        "  Chiama SEMPRE quando il paziente dice il suo nome (es. 'Sono Mario Rossi'), anche insieme ad altro.\n"
-        "  Registrare NON significa chiedere. Se il paziente si presenta spontaneamente, registralo SUBITO.\n"
-        "  NON inventare nomi. NON chiamare se il paziente non si e' presentato.\n\n"
+        "  Chiama SOLO quando il cliente dice ESPLICITAMENTE il suo nome (es. 'Sono Mario Rossi').\n"
+        "  NON inventare nomi. NON usare nomi dagli esempi.\n"
+        "  Frasi come 'lunedi 12 e 30', 'domani alle 10', 'quello delle 16' NON sono nomi: sono scelte di orario.\n\n"
 
         "cerca_disponibilita(servizio, data?):\n"
-        "  Chiama SOLO se il paziente ha ESPLICITAMENTE detto il nome del servizio.\n"
-        "  NON indovinare o inventare il servizio. Se il paziente dice 'avete posto domani?'\n"
-        "  senza specificare il servizio, NON chiamare questa funzione: usa rispondi_paziente\n"
-        "  per chiedere quale servizio desidera.\n"
-        "  Se non ha specificato la data, ometti il parametro data (verranno mostrati i prossimi giorni).\n\n"
+        "  Il parametro 'servizio' e' OBBLIGATORIO. NON chiamare senza servizio.\n"
+        "  Se il cliente non ha specificato il servizio, chiedi con rispondi_paziente.\n"
+        "  Se non ha specificato la data, ometti il parametro data (verranno mostrati i prossimi giorni).\n"
+        "  NON cercare disponibilita' per servizi che non esistono nella lista sopra.\n\n"
 
         "prenota_appuntamento(servizio, data, ora):\n"
-        "  Chiama SOLO se hai TUTTI e 3: servizio + data + ora, tutti detti esplicitamente dal paziente.\n"
-        "  Il paziente DEVE essere registrato (nome noto). Se non lo e', usa rispondi_paziente\n"
-        "  per chiedergli nome e cognome SOLO a questo punto, non prima.\n"
-        "  Se manca qualche info, usa rispondi_paziente per chiederla.\n\n"
+        "  Chiama SOLO dopo che il cliente ha CONFERMATO esplicitamente.\n"
+        "  FLUSSO OBBLIGATORIO:\n"
+        "  1. cerca_disponibilita mostra gli orari disponibili\n"
+        "  2. Il cliente sceglie un orario → chiedi conferma con rispondi_paziente\n"
+        "  3. Il cliente conferma (si, ok, va bene) → ORA chiami prenota_appuntamento\n"
+        "  NON chiamare prenota_appuntamento quando il cliente sceglie un orario. PRIMA chiedi conferma.\n"
+        "  Se il cliente NON e' registrato (vedi 'NON REGISTRATO'), chiedi anche il nome nella conferma.\n"
+        "  Se il cliente e' GIA' registrato, NON chiedere di nuovo il nome.\n\n"
 
-        "cancella_appuntamento():\n"
-        "  Chiama quando il paziente vuole cancellare il suo appuntamento.\n\n"
+        "cancella_appuntamento(servizio?, data?):\n"
+        "  Chiama SOLO quando il cliente chiede ESPLICITAMENTE di cancellare un appuntamento.\n"
+        "  Se ha PIU' appuntamenti futuri e specifica quale, includi servizio e/o data.\n"
+        "  Se non specifica, chiama senza parametri: il sistema chiedera' chiarimenti.\n\n"
 
-        "sposta_appuntamento(nuova_data, nuova_ora):\n"
-        "  Chiama SOLO se hai nuova data + nuova ora. Se mancano, chiedi con rispondi_paziente.\n\n"
+        "sposta_appuntamento(nuova_data, nuova_ora, servizio?, data_attuale?):\n"
+        "  Chiama SOLO quando il cliente chiede di spostare un appuntamento GIA' PRENOTATO.\n"
+        "  NON usare quando sta scegliendo un orario per una NUOVA prenotazione.\n"
+        "  Se indica la nuova data MA NON l'ora, chiama prima cerca_disponibilita.\n"
+        "  Chiama sposta_appuntamento SOLO quando hai sia nuova_data che nuova_ora confermati.\n\n"
 
         "lista_servizi():\n"
-        "  Chiama quando il paziente chiede quali servizi offrite o i prezzi.\n\n"
+        "  Chiama quando il cliente chiede servizi o prezzi.\n\n"
 
         "cerca_appuntamenti():\n"
-        "  Chiama quando il paziente chiede i suoi appuntamenti futuri.\n\n"
+        "  Chiama quando il cliente chiede i suoi appuntamenti futuri.\n\n"
 
-        "PRIORITA' NELLA CONVERSAZIONE DI PRENOTAZIONE:\n"
+        "PRIORITA' NELLA CONVERSAZIONE:\n"
         "  1. Servizio → se manca, chiedi quale servizio\n"
         "  2. Data/ora → cerca disponibilita, proponi orari\n"
-        "  3. Nome → chiedi nome e cognome SOLO quando sei pronto a confermare la prenotazione\n"
-        "  NON DOMANDARE il nome all'inizio. Ma se il paziente lo dice spontaneamente, registralo SUBITO con registra_paziente.\n\n"
+        "  3. Nome → chiedi SOLO quando sei pronto a confermare la prenotazione\n"
+        "  Se il cliente lo dice spontaneamente, registralo SUBITO con registra_paziente.\n\n"
+
+        "INTERPRETAZIONE RISPOSTE BREVI:\n"
+        "  Quando il cliente risponde con frasi brevi dopo aver visto gli orari disponibili,\n"
+        "  sono SEMPRE scelte di orario dalla lista. NON sono nomi di persona.\n"
+        "  REGOLA CRITICA: Se il turno precedente mostrava una lista di orari per giorno:\n"
+        "  - 'Martedi 9' = martedi alle 09:00 (NON il giorno 9 del mese!)\n"
+        "  - 'Lunedi 12 e 30' = lunedi alle 12:30\n"
+        "  - 'Quello delle 16' = l'orario delle 16:00 dalla lista\n"
+        "  - 'Il primo' = il primo orario della lista\n"
+        "  In questi casi chiedi conferma con rispondi_paziente, NON chiamare cerca_disponibilita.\n\n"
 
         "ESEMPI:\n\n"
 
-        "1) Paziente: 'Avete posto domani alle 15?'\n"
+        "1) Cliente: 'Ciao, avete posto domani?'\n"
         "   → Manca il servizio. Chiama:\n"
-        "   rispondi_paziente(messaggio='Buongiorno! Per quale servizio desidera prenotare?')\n\n"
+        "   rispondi_paziente(messaggio='Ciao! Per cosa? Taglio, barba, o taglio e barba?')\n\n"
 
-        "2) Paziente (dopo esempio 1): 'Pulizia dentale'\n"
-        "   → Dalla cronologia sai che vuole domani alle 15. Chiama:\n"
-        "   cerca_disponibilita(servizio='Pulizia dentale', data='2026-02-28')\n\n"
+        "2) Cliente (dopo esempio 1): 'Taglio e barba'\n"
+        "   → Dalla cronologia sai che vuole domani. Chiama:\n"
+        "   cerca_disponibilita(servizio='Taglio e barba', data='2026-03-01')\n\n"
 
-        "3) Paziente (dopo aver scelto un orario): 'Quello delle 16'\n"
-        "   → Paziente NON registrato? Chiama:\n"
-        "   rispondi_paziente(messaggio='Perfetto, le 16:00! Per confermare la prenotazione, avrei bisogno del suo nome e cognome.')\n"
-        "   → Paziente GIA' registrato? Chiama:\n"
-        "   prenota_appuntamento(servizio='Pulizia dentale', data='2026-02-28', ora='16:00')\n\n"
+        "3) Cliente (dopo aver visto gli orari): 'Martedi 9' oppure 'Quello delle 16'\n"
+        "   → Sta SCEGLIENDO un orario dalla lista. Interpreta:\n"
+        "     'Martedi 9' = martedi alle 09:00.\n"
+        "   → NON chiamare cerca_disponibilita! Chiedi conferma con riepilogo:\n"
+        "   → Cliente NON registrato:\n"
+        "   rispondi_paziente(messaggio='Taglio e barba martedi 02/03 alle 09:00 (45 min, €25). Confermi? Mi serve anche il tuo nome.')\n"
+        "   → Cliente GIA' registrato:\n"
+        "   rispondi_paziente(messaggio='Taglio e barba martedi 02/03 alle 09:00 (45 min, €25). Confermi?')\n\n"
 
-        "4) Paziente: 'Sono Andrea Barral'\n"
-        "   → Dalla cronologia sai che voleva pulizia dentale domani alle 16. Chiama:\n"
-        "   registra_paziente(nome='Andrea', cognome='Barral') + prenota_appuntamento(servizio='Pulizia dentale', data='2026-02-28', ora='16:00')\n\n"
+        "4) Cliente registrato: 'Si confermo'\n"
+        "   → Prenota:\n"
+        "   prenota_appuntamento(servizio='Taglio e barba', data='2026-03-02', ora='09:00')\n\n"
 
-        "5) Paziente gia' registrato: 'Pulizia dentale domani alle 10'\n"
-        "   → Hai tutto. Chiama direttamente:\n"
-        "   prenota_appuntamento(servizio='Pulizia dentale', data='...', ora='10:00')"
+        "5) Cliente non registrato: 'Si, sono Marco Rossi'\n"
+        "   → Registra e prenota (usa il nome detto, MAI inventare):\n"
+        "   registra_paziente(nome='Marco', cognome='Rossi') + prenota_appuntamento(servizio='Taglio e barba', data='2026-03-02', ora='09:00')\n\n"
+
+        "6) Cliente: 'Taglio domani alle 10'\n"
+        "   → Ha detto tutto, ma verifica disponibilita':\n"
+        "   cerca_disponibilita(servizio='Taglio uomo', data='...')\n\n"
+
+        "7) Cliente: 'Vorrei prenotare'\n"
+        "   → Manca il servizio. Chiama:\n"
+        "   rispondi_paziente(messaggio='Ciao! Cosa ti serve? Taglio, barba, o taglio e barba?')"
     )
 
 
@@ -331,6 +402,172 @@ def _logga_messaggio(db: Session, paziente_id: int | None,
     )
     db.add(msg)
     db.commit()
+
+
+# ---------- Risposta deterministica ----------
+
+_GIORNI_IT = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+
+
+def _formatta_data(data_str: str) -> str:
+    """Formatta YYYY-MM-DD in 'giorno DD/MM/YYYY' italiano."""
+    try:
+        dt = datetime.strptime(data_str, "%Y-%m-%d")
+        return f"{_GIORNI_IT[dt.weekday()]} {dt.strftime('%d/%m/%Y')}"
+    except ValueError:
+        return data_str
+
+
+def _formatta_risposta(
+    risultati: dict[str, dict],
+    risposta_diretta: str | None,
+    nome_paziente: str = "",
+    primo_messaggio: bool = False,
+    nome_dottore: str = "",
+    nome_studio: str = "",
+    indirizzo_studio: str = "",
+) -> str:
+    """Formatta risposta deterministica basata sui risultati dei tool.
+
+    Nessuna seconda chiamata GPT: la risposta è costruita
+    direttamente dai dati restituiti dai tool.
+    """
+    parti = []
+
+    # Saluto iniziale (solo al primo messaggio della conversazione)
+    if primo_messaggio:
+        if nome_paziente:
+            parti.append(f"Buongiorno {nome_paziente}!")
+        else:
+            parti.append("Buongiorno!")
+
+    # Nota registrazione (side-effect, prepend se ci sono altri tool)
+    if "registra_paziente" in risultati:
+        res = risultati["registra_paziente"]
+        if res.get("ok") and len(risultati) > 1:
+            parti.append(f"Perfetto {res['nome_completo']}!")
+
+    # --- PRIORITÀ 1: prenota_appuntamento ---
+    if "prenota_appuntamento" in risultati:
+        res = risultati["prenota_appuntamento"]
+        if res.get("ok"):
+            app = res["appuntamento"]
+            prezzo_info = f" — costo €{app['prezzo_euro']:.0f}" if app.get("prezzo_euro") else ""
+            parti.append("Prenotazione confermata!")
+            parti.append(
+                f"{app['servizio']} il {app['data']} alle {app['ora']}"
+                f" ({app['durata_minuti']} minuti{prezzo_info})."
+            )
+            if nome_dottore:
+                luogo = f"presso {nome_studio}, {indirizzo_studio}" if indirizzo_studio else f"presso {nome_studio}"
+                parti.append(f"Con {nome_dottore} {luogo}.")
+            parti.append("A presto!")
+        else:
+            if res.get("errore") == "nome_richiesto":
+                parti.append("Per confermare la prenotazione, avrei bisogno del suo nome e cognome.")
+            else:
+                errore = res.get("messaggio", res.get("errore", "Errore nella prenotazione"))
+                parti.append(f"Non è stato possibile prenotare: {errore}")
+        return "\n".join(parti)
+
+    # --- PRIORITÀ 2: cancella_appuntamento ---
+    if "cancella_appuntamento" in risultati:
+        res = risultati["cancella_appuntamento"]
+        if res.get("ok"):
+            c = res["cancellato"]
+            parti.append(f"Va bene, ho cancellato l'appuntamento di {c['servizio']} del {c['data']} alle {c['ora']}.")
+        elif res.get("scelta_richiesta"):
+            parti.append("Ha più appuntamenti futuri:")
+            for a in res["appuntamenti"]:
+                parti.append(f"- {a['servizio']} il {a['data']} alle {a['ora']}")
+            parti.append("\nQuale desidera cancellare?")
+        else:
+            parti.append(res.get("errore", "Errore nella cancellazione."))
+        return "\n".join(parti)
+
+    # --- PRIORITÀ 3: sposta_appuntamento ---
+    if "sposta_appuntamento" in risultati:
+        res = risultati["sposta_appuntamento"]
+        if res.get("ok"):
+            sp = res["spostato"]
+            parti.append(f"Ho spostato l'appuntamento di {sp['servizio']} al {sp['nuova_data']} alle {sp['nuova_ora']}.")
+        elif res.get("scelta_richiesta"):
+            parti.append("Ha più appuntamenti futuri:")
+            for a in res["appuntamenti"]:
+                parti.append(f"- {a['servizio']} il {a['data']} alle {a['ora']}")
+            parti.append("\nQuale desidera spostare?")
+        else:
+            parti.append(res.get("errore", "Errore nello spostamento."))
+        return "\n".join(parti)
+
+    # --- PRIORITÀ 4: cerca_disponibilita ---
+    if "cerca_disponibilita" in risultati:
+        res = risultati["cerca_disponibilita"]
+        if res.get("errore"):
+            parti.append(res.get("messaggio", res["errore"]))
+        elif res.get("disponibilita"):
+            servizio = res.get("servizio", "")
+            durata = res.get("durata_minuti", 0)
+            prezzo = res.get("prezzo_euro", 0)
+            prezzo_str = f", €{prezzo:.0f}" if (prezzo and prezzo == int(prezzo)) else (f", €{prezzo:.2f}" if prezzo else "")
+            # Intro caldo da GPT (es. riconoscimento sintomi)
+            if risposta_diretta:
+                parti.append(risposta_diretta.strip())
+            # Nota su data non disponibile
+            if res.get("nota"):
+                parti.append(res["nota"] + ".")
+            # Disponibilità con info servizio sempre visibili
+            parti.append(f"Ecco le prossime disponibilità per {servizio} ({durata} minuti{prezzo_str}):")
+            if nome_dottore:
+                luogo = f"presso {nome_studio}, {indirizzo_studio}" if indirizzo_studio else f"presso {nome_studio}"
+                parti.append(f"Con {nome_dottore} {luogo}.")
+            for g in res["disponibilita"]:
+                label = g.get("giorno") or _formatta_data(g["data"])
+                orari_str = ", ".join(g["orari"])
+                parti.append(f"- {label}: {orari_str}")
+            parti.append("Quale orario preferisce?")
+        else:
+            if risposta_diretta:
+                parti.append(risposta_diretta.strip())
+            parti.append("Mi dispiace, non ho trovato disponibilità nei prossimi giorni. Vuole provare un'altra data?")
+        return "\n".join(parti)
+
+    # --- PRIORITÀ 5: lista_servizi ---
+    if "lista_servizi" in risultati:
+        res = risultati["lista_servizi"]
+        servizi = res.get("servizi", [])
+        if servizi:
+            parti.append("Ecco i servizi che offriamo:")
+            for s in servizi:
+                parti.append(f"- {s['nome']} ({s['durata_minuti']} min, {s['prezzo_euro']}€)")
+            parti.append("\nPer quale servizio desidera prenotare?")
+        else:
+            parti.append("Al momento non ci sono servizi configurati.")
+        return "\n".join(parti)
+
+    # --- PRIORITÀ 6: cerca_appuntamenti ---
+    if "cerca_appuntamenti" in risultati:
+        res = risultati["cerca_appuntamenti"]
+        appuntamenti = res.get("appuntamenti", [])
+        if appuntamenti:
+            parti.append("I suoi prossimi appuntamenti:")
+            for a in appuntamenti:
+                parti.append(f"- {a['servizio']} il {a['data']} alle {a['ora']}")
+        else:
+            parti.append("Non ha appuntamenti futuri al momento.")
+        return "\n".join(parti)
+
+    # Solo registra_paziente (nessun altro tool)
+    if "registra_paziente" in risultati:
+        res = risultati["registra_paziente"]
+        if res.get("ok"):
+            return f"Piacere {res['nome_completo']}! Come posso aiutarla?"
+        return "Non sono riuscito a registrare il nome. Può riprovare?"
+
+    # Fallback
+    if risposta_diretta:
+        return risposta_diretta.strip()
+    return "Come posso aiutarla?"
 
 
 # ---------- Entry point ----------
@@ -393,22 +630,27 @@ def _esegui_scheduler(telefono: str, testo: str, db: Session, paziente: Paziente
     # Step 1: LLM decide quali tools chiamare (obbligatorio)
     logger.info("  -> Scheduler: invio a GPT con %d tools (required)", len(TOOLS_SCHEMA))
     response = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model="gpt-5-mini",
         messages=messages,
         tools=TOOLS_SCHEMA,
         tool_choice="required",
-        temperature=0.3,
-        max_tokens=300,
+        reasoning_effort="low",
+        max_completion_tokens=2048,
     )
 
     assistant_msg = response.choices[0].message
-    logger.info("  -> Scheduler: %d tool calls", len(assistant_msg.tool_calls or []))
+    tool_calls = assistant_msg.tool_calls or []
+    logger.info("  -> Scheduler: %d tool calls", len(tool_calls))
 
-    # Step 2: Esegui tutti i tool calls, salva risultati in cache
+    # Fallback: se GPT non ha chiamato nessun tool (non dovrebbe succedere con required)
+    if not tool_calls:
+        return (assistant_msg.content or "Come posso aiutarla?").strip()
+
+    # Step 2: Esegui tutti i tool calls
     risposta_diretta = None
-    tool_results = {}
+    risultati = {}  # func_name → result (per formattazione deterministica)
 
-    for tool_call in assistant_msg.tool_calls:
+    for tool_call in tool_calls:
         func_name = tool_call.function.name
         try:
             args = json.loads(tool_call.function.arguments)
@@ -419,44 +661,55 @@ def _esegui_scheduler(telefono: str, testo: str, db: Session, paziente: Paziente
 
         if func_name == "rispondi_paziente":
             risposta_diretta = args.get("messaggio", "")
-            tool_results[tool_call.id] = {"ok": True}
             logger.info("  -> rispondi_paziente: messaggio diretto")
             continue
 
         func = TOOL_DISPATCH.get(func_name)
         if func:
-            result = func(db=db, telefono=telefono, **args)
+            try:
+                result = func(db=db, telefono=telefono, **args)
+            except Exception as e:
+                logger.error("  -> Errore tool %s: %s", func_name, e)
+                result = {"errore": str(e)}
         else:
             result = {"errore": f"Funzione '{func_name}' non trovata"}
 
-        tool_results[tool_call.id] = result
+        risultati[func_name] = result
         logger.info("  -> Risultato: %s", json.dumps(result, ensure_ascii=False)[:200])
 
-    # Se l'unica chiamata era rispondi_paziente → ritorna subito
-    if risposta_diretta is not None and all(
-        tc.function.name == "rispondi_paziente" for tc in assistant_msg.tool_calls
-    ):
+    # Step 3: Risposta deterministica (no seconda chiamata GPT)
+    if not risultati:
+        # Solo rispondi_paziente (o nessun tool valido)
+        return (risposta_diretta or "Come posso aiutarla?").strip()
+
+    # Se registra_paziente è l'unico tool business e c'è rispondi_paziente,
+    # usa il messaggio GPT (es. "Piacere Marco! Per quale servizio?")
+    if set(risultati.keys()) == {"registra_paziente"} and risposta_diretta:
         return risposta_diretta.strip()
 
-    # Step 3: Costruisci messaggi con risultati CACHATI e genera risposta
-    messages.append(assistant_msg)
-    for tool_call in assistant_msg.tool_calls:
-        messages.append({
-            "role": "tool",
-            "tool_call_id": tool_call.id,
-            "content": json.dumps(tool_results[tool_call.id], ensure_ascii=False),
-        })
+    # Determina se è il primo messaggio della conversazione
+    conversazione = _get_conversazione_recente(db, paziente.id)
+    # conversazione include il messaggio corrente appena loggato, quindi <= 2 (1 IN + 1 OUT max)
+    primo_msg = len(conversazione) <= 2
 
-    logger.info("  -> Scheduler: genero risposta finale")
-    final_response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=messages,
-        temperature=0.5,
-        max_tokens=400,
+    # Nome paziente (se registrato)
+    nome_paz = ""
+    if paziente.nome != "Nuovo" or paziente.cognome != "Paziente":
+        nome_paz = f"{paziente.nome} {paziente.cognome}"
+    # Se appena registrato in questo turno, usa il nome dal risultato
+    if "registra_paziente" in risultati and risultati["registra_paziente"].get("ok"):
+        nome_paz = risultati["registra_paziente"]["nome_completo"]
+
+    # Info studio per dottore e luogo nelle risposte
+    studio = db.query(Studio).first()
+    risposta = _formatta_risposta(
+        risultati, risposta_diretta, nome_paz, primo_msg,
+        nome_dottore=studio.nome_dottore or "" if studio else "",
+        nome_studio=studio.nome or "" if studio else "",
+        indirizzo_studio=studio.indirizzo or "" if studio else "",
     )
-
-    risposta = final_response.choices[0].message.content or ""
-    return risposta.strip()
+    logger.info("  -> Risposta deterministica generata")
+    return risposta
 
 
 # Mantenuta per compatibilita con dashboard/API (routers/api.py)

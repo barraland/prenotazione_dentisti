@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
 # ---------- FastAPI App ----------
 
 app = FastAPI(
-    title="Assistente WhatsApp AI - Studio Dentistico",
+    title="Assistente WhatsApp AI - Prenotazioni",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -77,31 +77,37 @@ def seed_data():
         # Studio
         studio = Studio(
             nome=os.getenv("STUDIO_NOME", "Studio Dentistico Demo"),
+            nome_dottore="Dott. Marco Bianchi",
             telefono=os.getenv("STUDIO_TELEFONO", "+39 02 1234567"),
             indirizzo="Via Roma 1, Milano",
             orario_apertura="09:00",
             orario_chiusura="18:00",
             giorni_lavorativi="lun,mar,mer,gio,ven",
             durata_slot_default=30,
+            max_giorni_prenotazione=14,
         )
         db.add(studio)
 
-        # Servizi
+        # Servizi (nome, durata_min, prezzo, richiamo_giorni, max_giorni_prenotazione, descrizione_triage)
         servizi_data = [
-            ("Pulizia dentale", 30, 90.0, 180),
-            ("Controllo periodico", 20, 50.0, 365),
-            ("Otturazione", 45, 120.0, None),
-            ("Sbiancamento", 60, 250.0, None),
-            ("Estrazione", 30, 150.0, None),
-            ("Visita ortodontica", 30, 80.0, 30),
+            ("Pulizia dentale", 30, 90.0, 180, None, "Per chi vuole pulizia, ha tartaro, gengive che sanguinano, alito cattivo, o non fa igiene da tempo"),
+            ("Controllo periodico", 20, 50.0, 365, None, "Per pazienti nuovi, chi ha dolore, fastidio, denti rotti, problemi generici, o non sa quale servizio serve"),
+            ("Otturazione", 45, 120.0, None, None, "Per chi ha carie, buchi nei denti, dolore quando mangia dolci o beve freddo"),
+            ("Sbiancamento", 60, 250.0, None, None, "Per chi vuole denti piu' bianchi, ha macchie o denti gialli"),
+            ("Estrazione", 30, 150.0, None, None, "Per chi ha denti del giudizio che fanno male, denti molto danneggiati da togliere"),
+            ("Visita ortodontica", 30, 80.0, 30, None, "Per chi ha denti storti, problemi di morso, vuole apparecchio o info su ortodonzia"),
+            ("Devitalizzazione", 60, 200.0, None, None, "Per chi ha dolore forte e persistente, infezione al dente, ascesso dentale"),
+            ("Panoramica dentale", 15, 40.0, None, None, "Per chi ha bisogno di radiografia o lastra ai denti, controllo generale"),
         ]
         servizi = []
-        for nome, durata, prezzo, richiamo in servizi_data:
+        for nome, durata, prezzo, richiamo, max_giorni, triage in servizi_data:
             s = Servizio(
                 nome=nome,
                 durata_minuti=durata,
                 prezzo=prezzo,
                 intervallo_richiamo_giorni=richiamo,
+                max_giorni_prenotazione=max_giorni,
+                descrizione_triage=triage,
             )
             db.add(s)
             servizi.append(s)
@@ -135,10 +141,10 @@ def seed_data():
             (pazienti[0], servizi[1], oggi + timedelta(hours=10)),
             (pazienti[3], servizi[0], oggi + timedelta(hours=11, minutes=30)),
             # Futuri
-            (pazienti[1], servizi[3], oggi + timedelta(days=1, hours=9, minutes=30)),
-            (pazienti[2], servizi[4], oggi + timedelta(days=2, hours=15)),
-            (pazienti[0], servizi[5], oggi + timedelta(days=3, hours=10)),
-            (pazienti[3], servizi[1], oggi + timedelta(days=5, hours=16, minutes=30)),
+            (pazienti[1], servizi[0], oggi + timedelta(days=1, hours=9, minutes=30)),
+            (pazienti[2], servizi[1], oggi + timedelta(days=2, hours=15)),
+            (pazienti[0], servizi[3], oggi + timedelta(days=3, hours=10)),
+            (pazienti[3], servizi[0], oggi + timedelta(days=5, hours=16, minutes=30)),
         ]
 
         for paziente, servizio, data_ora in appuntamenti_data:

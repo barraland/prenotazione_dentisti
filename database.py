@@ -1,4 +1,5 @@
 import enum
+import os
 from datetime import datetime, date
 
 from sqlalchemy import (
@@ -7,7 +8,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
-DATABASE_URL = "sqlite:///./dentista.db"
+# Path del DB configurabile via env (utile in Docker per puntare a un volume persistente).
+# Default invariato: file dentista.db nella working directory.
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./dentista.db")
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -48,7 +51,9 @@ class Studio(Base):
     orario_apertura = Column(String(5), default="09:00")
     orario_chiusura = Column(String(5), default="18:00")
     giorni_lavorativi = Column(String(50), default="lun,mar,mer,gio,ven")
+    nome_dottore = Column(String(200), nullable=True)
     durata_slot_default = Column(Integer, default=30)
+    max_giorni_prenotazione = Column(Integer, default=14)
 
 
 class Servizio(Base):
@@ -59,6 +64,8 @@ class Servizio(Base):
     durata_minuti = Column(Integer, nullable=False, default=30)
     prezzo = Column(Float, default=0.0)
     intervallo_richiamo_giorni = Column(Integer, nullable=True)
+    max_giorni_prenotazione = Column(Integer, nullable=True)
+    descrizione_triage = Column(Text, nullable=True)
 
     appuntamenti = relationship("Appuntamento", back_populates="servizio")
     richiami = relationship("Richiamo", back_populates="servizio")

@@ -44,7 +44,7 @@ async def controlla_e_invia_reminder():
     db = SessionLocal()
     try:
         studio = db.query(Studio).first()
-        nome_studio = studio.nome if studio else "Studio Dentistico"
+        nome_studio = studio.nome if studio else "Salone"
 
         await _invia_reminder_appuntamenti(db, nome_studio)
         await _invia_richiami(db, nome_studio)
@@ -85,9 +85,9 @@ async def _invia_reminder_appuntamenti(db: Session, nome_studio: str):
         data_str = app.data_ora.strftime("%d/%m/%Y")
 
         messaggio = (
-            f"Buongiorno {paziente.nome}, le ricordiamo l'appuntamento per "
+            f"Ciao {paziente.nome}, ti ricordiamo l'appuntamento per "
             f"{servizio.nome} domani {data_str} alle {ora_str} presso {nome_studio}. "
-            f"Per spostare o cancellare, risponda a questo messaggio."
+            f"Per spostare o cancellare, rispondi a questo messaggio."
         )
 
         await invia_messaggio(paziente.telefono, messaggio)
@@ -117,9 +117,9 @@ async def _invia_richiami(db: Session, nome_studio: str):
         mesi = servizio.intervallo_richiamo_giorni // 30 if servizio.intervallo_richiamo_giorni else 6
 
         messaggio = (
-            f"Buongiorno {paziente.nome}, sono passati circa {mesi} mesi dalla "
-            f"sua ultima {servizio.nome}. Le consigliamo di prenotare un nuovo "
-            f"appuntamento. Vuole che le proponiamo una data?"
+            f"Ciao {paziente.nome}, sono passati circa {mesi} mesi dal "
+            f"tuo ultimo {servizio.nome}. Ti consigliamo di prenotare un nuovo "
+            f"appuntamento. Vuoi che ti proponiamo una data?"
         )
 
         await invia_messaggio(paziente.telefono, messaggio)

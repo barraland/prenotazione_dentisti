@@ -8,14 +8,20 @@
     <div class="col-lg-6 mb-4">
         <div class="card">
             <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="bi bi-gear"></i> Configurazione Studio</h5>
+                <h5 class="mb-0"><i class="bi bi-gear"></i> Configurazione Salone</h5>
             </div>
             <div class="card-body">
                 <form method="post" action="/impostazioni">
                     <div class="mb-3">
-                        <label class="form-label">Nome Studio</label>
+                        <label class="form-label">Nome Salone</label>
                         <input type="text" name="nome" class="form-control"
                                value="{{ studio.nome if studio else '' }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Professionista</label>
+                        <input type="text" name="nome_dottore" class="form-control"
+                               value="{{ studio.nome_dottore if studio and studio.nome_dottore else '' }}"
+                               placeholder="Es: Marco">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Telefono</label>
@@ -51,6 +57,12 @@
                         <input type="number" name="durata_slot_default" class="form-control"
                                value="{{ studio.durata_slot_default if studio else 30 }}" min="10" max="120">
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Prenotazioni fino a (giorni)</label>
+                        <input type="number" name="max_giorni_prenotazione" class="form-control"
+                               value="{{ studio.max_giorni_prenotazione if studio else 14 }}" min="1" max="365">
+                        <small class="text-muted">I pazienti possono prenotare fino a questo numero di giorni in avanti</small>
+                    </div>
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-check-lg"></i> Salva Impostazioni
                     </button>
@@ -81,7 +93,12 @@
                         <tbody>
                             {% for s in servizi %}
                             <tr>
-                                <td>{{ s.nome }}</td>
+                                <td>
+                                    {{ s.nome }}
+                                    {% if s.descrizione_triage %}
+                                    <br><small class="text-muted" title="{{ s.descrizione_triage }}">{{ s.descrizione_triage[:50] }}{% if s.descrizione_triage|length > 50 %}...{% endif %}</small>
+                                    {% endif %}
+                                </td>
                                 <td>{{ s.durata_minuti }} min</td>
                                 <td>&euro;{{ "%.2f"|format(s.prezzo) }}</td>
                                 <td>
@@ -93,7 +110,7 @@
                                 </td>
                                 <td>
                                     <button class="btn btn-sm btn-outline-primary me-1"
-                                            onclick="editServizio({{ s.id }}, '{{ s.nome }}', {{ s.durata_minuti }}, {{ s.prezzo }}, {{ s.intervallo_richiamo_giorni or 'null' }})">
+                                            onclick="editServizio({{ s.id }}, '{{ s.nome }}', {{ s.durata_minuti }}, {{ s.prezzo }}, {{ s.intervallo_richiamo_giorni or 'null' }}, {{ s.max_giorni_prenotazione or 'null' }}, '{{ s.descrizione_triage|default("", true)|replace("'", "\\'") }}')">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <form method="post" action="/servizi/{{ s.id }}/elimina" class="d-inline"
@@ -146,6 +163,18 @@
                                class="form-control" min="0" placeholder="Lascia vuoto se non previsto">
                         <small class="text-muted">Es: 180 per 6 mesi, 365 per 1 anno</small>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Prenotabile fino a (giorni)</label>
+                        <input type="number" name="max_giorni_prenotazione" id="servizio_max_giorni"
+                               class="form-control" min="1" placeholder="Vuoto = usa default studio">
+                        <small class="text-muted">Se impostato, sovrascrive il limite dello studio per questo servizio</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Quando proporre questo servizio ai pazienti</label>
+                        <textarea name="descrizione_triage" id="servizio_triage" class="form-control" rows="3"
+                                  placeholder="Descrivi i sintomi o le situazioni per cui l'assistente AI dovrebbe proporre questo servizio. Es: 'Per chi ha dolore ai denti, fastidio, denti rotti, problemi generici'"></textarea>
+                        <small class="text-muted">L'assistente AI usera' questa descrizione per consigliare il servizio giusto ai pazienti</small>
+                    </div>
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-primary">
                             <i class="bi bi-check-lg"></i> <span id="btn-servizio-text">Aggiungi</span>
@@ -164,12 +193,21 @@
 
 {% block scripts %}
 <script>
-function editServizio(id, nome, durata, prezzo, richiamo) {
+// Blocca input non numerici nei campi type="number" (previene incolla di testo)
+document.querySelectorAll('input[type="number"]').forEach(function(input) {
+    input.addEventListener('input', function() {
+        this.value = this.value.replace(/[^0-9.,\-]/g, '');
+    });
+});
+
+function editServizio(id, nome, durata, prezzo, richiamo, maxGiorni, triage) {
     document.getElementById('servizio_id').value = id;
     document.getElementById('servizio_nome').value = nome;
     document.getElementById('servizio_durata').value = durata;
     document.getElementById('servizio_prezzo').value = prezzo;
     document.getElementById('servizio_richiamo').value = richiamo || '';
+    document.getElementById('servizio_max_giorni').value = maxGiorni || '';
+    document.getElementById('servizio_triage').value = triage || '';
     document.getElementById('form-servizio-title').innerHTML = '<i class="bi bi-pencil"></i> Modifica Servizio';
     document.getElementById('btn-servizio-text').textContent = 'Aggiorna';
     document.getElementById('btn-annulla').classList.remove('d-none');
@@ -182,6 +220,8 @@ function resetFormServizio() {
     document.getElementById('servizio_durata').value = 30;
     document.getElementById('servizio_prezzo').value = 0;
     document.getElementById('servizio_richiamo').value = '';
+    document.getElementById('servizio_max_giorni').value = '';
+    document.getElementById('servizio_triage').value = '';
     document.getElementById('form-servizio-title').innerHTML = '<i class="bi bi-plus-circle"></i> Nuovo Servizio';
     document.getElementById('btn-servizio-text').textContent = 'Aggiungi';
     document.getElementById('btn-annulla').classList.add('d-none');

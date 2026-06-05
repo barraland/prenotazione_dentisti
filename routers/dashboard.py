@@ -170,24 +170,28 @@ async def cambia_stato_appuntamento(
 @router.post("/impostazioni")
 async def salva_impostazioni(
     nome: str = Form(...),
+    nome_dottore: str = Form(""),
     telefono: str = Form(""),
     indirizzo: str = Form(""),
     orario_apertura: str = Form("09:00"),
     orario_chiusura: str = Form("18:00"),
     giorni_lavorativi: str = Form("lun,mar,mer,gio,ven"),
     durata_slot_default: int = Form(30),
+    max_giorni_prenotazione: int = Form(14),
     db: Session = Depends(get_db),
 ):
     """Salva configurazione studio."""
     studio = db.query(Studio).first()
     if studio:
         studio.nome = nome
+        studio.nome_dottore = nome_dottore
         studio.telefono = telefono
         studio.indirizzo = indirizzo
         studio.orario_apertura = orario_apertura
         studio.orario_chiusura = orario_chiusura
         studio.giorni_lavorativi = giorni_lavorativi
         studio.durata_slot_default = durata_slot_default
+        studio.max_giorni_prenotazione = max_giorni_prenotazione
         db.commit()
 
     return RedirectResponse(url="/impostazioni", status_code=303)
@@ -198,24 +202,35 @@ async def crea_o_aggiorna_servizio(
     nome: str = Form(...),
     durata_minuti: int = Form(30),
     prezzo: float = Form(0.0),
-    intervallo_richiamo_giorni: int = Form(None),
-    servizio_id: int = Form(None),
+    intervallo_richiamo_giorni: str = Form(""),
+    max_giorni_prenotazione: str = Form(""),
+    descrizione_triage: str = Form(""),
+    servizio_id: str = Form(""),
     db: Session = Depends(get_db),
 ):
     """Crea o aggiorna un servizio."""
-    if servizio_id:
-        servizio = db.query(Servizio).get(servizio_id)
+    richiamo_val = int(intervallo_richiamo_giorni) if intervallo_richiamo_giorni.strip() else None
+    max_giorni_val = int(max_giorni_prenotazione) if max_giorni_prenotazione.strip() else None
+    servizio_id_val = int(servizio_id) if servizio_id.strip() else None
+    triage_val = descrizione_triage.strip() or None
+
+    if servizio_id_val:
+        servizio = db.query(Servizio).get(servizio_id_val)
         if servizio:
             servizio.nome = nome
             servizio.durata_minuti = durata_minuti
             servizio.prezzo = prezzo
-            servizio.intervallo_richiamo_giorni = intervallo_richiamo_giorni or None
+            servizio.intervallo_richiamo_giorni = richiamo_val
+            servizio.max_giorni_prenotazione = max_giorni_val
+            servizio.descrizione_triage = triage_val
     else:
         servizio = Servizio(
             nome=nome,
             durata_minuti=durata_minuti,
             prezzo=prezzo,
-            intervallo_richiamo_giorni=intervallo_richiamo_giorni or None,
+            intervallo_richiamo_giorni=richiamo_val,
+            max_giorni_prenotazione=max_giorni_val,
+            descrizione_triage=triage_val,
         )
         db.add(servizio)
 

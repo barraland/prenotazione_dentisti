@@ -233,6 +233,7 @@ def get_studio(db: Session = Depends(get_db)):
     return {
         "id": studio.id,
         "nome": studio.nome,
+        "nome_dottore": studio.nome_dottore,
         "telefono": studio.telefono,
         "indirizzo": studio.indirizzo,
         "orario_apertura": studio.orario_apertura,
@@ -248,7 +249,7 @@ def aggiorna_studio(request: dict, db: Session = Depends(get_db)):
     if not studio:
         raise HTTPException(status_code=404, detail="Studio non configurato")
 
-    for key in ["nome", "telefono", "indirizzo", "orario_apertura",
+    for key in ["nome", "nome_dottore", "telefono", "indirizzo", "orario_apertura",
                 "orario_chiusura", "giorni_lavorativi", "durata_slot_default"]:
         if key in request:
             setattr(studio, key, request[key])
